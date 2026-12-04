@@ -51,6 +51,13 @@ input:focus{border-color:var(--blue)}
 .sf .link{padding:8px}
 [data-theme=dark] .add u{background:#ffffff33}
 .chips{margin:4px 0 8px}.lab{margin:6px 4px 2px}.tag{margin:4px 0 2px}.sh{padding-top:14px}.sh h3{margin-bottom:8px}
+.tot,.ac{margin:12px 18px 0;background:var(--card);border-radius:24px;padding:16px;box-shadow:var(--shadow)}
+.tot{background:linear-gradient(160deg,var(--h1),var(--h2));color:#fff}.tt{font-weight:700;margin-bottom:10px;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.fg{background:#00000010;border-radius:14px;padding:9px 12px}.ac .fg{background:var(--inp)}
+.fg small{display:block;font-size:10.5px;opacity:.8;color:inherit}.ac .fg small{color:var(--muted);opacity:1}.fg b{font-size:15px}.ac .fg b.neg,.fg b.neg{color:var(--red)}.tot .fg b.neg{color:#ffb3b6}
+.ah{display:flex;align-items:center;gap:10px;margin-bottom:12px}.ah b{flex:1;font-size:15px}.ah .ic{width:38px;height:38px}
+.note{margin:12px 18px 0;padding:12px 14px;border-radius:14px;background:#fff3cd;color:#7a5b00;font-size:13px}
+.foot{margin:12px 24px 0;font-size:11.5px;color:var(--muted);line-height:1.7}
 </style></head><body><div id="login"><h1>مصاريفي</h1><p>سجّل دخولك علشان تشوف مصاريفك</p>
 <input id="em" type="email" placeholder="الإيميل" autocomplete="username"><input id="pw" type="password" placeholder="الباسورد" autocomplete="current-password">
 <button class="btn" id="lgBtn">دخول</button><div class="err" id="lerr"></div></div>
@@ -74,7 +81,7 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
 const ar=s=>s.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/٫/g,".");
 const iso=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
-let sb,rows=[],accs=[],tab="home",editing=null;
+let sb,rows=[],accs=[],accObj=[],noOB=false,tab="home",editing=null;
 try{sb=supabase.createClient(CFG.URL,CFG.KEY)}catch(e){$("lerr").textContent="تعذر التشغيل: "+e.message}
 /* theme */
 function applyTheme(t){document.documentElement.dataset.theme=t}
@@ -98,12 +105,20 @@ async function login(){
 async function logout(){await sb.auth.signOut();location.reload()}
 /* data */
 async function loadAll(){
-  let {data:a}=await sb.from("accounts").select("name").order("id");
-  if(!a||!a.length){await sb.from("accounts").insert(DEF_ACC.map(name=>({name})));({data:a}=await sb.from("accounts").select("name").order("id"))}
-  accs=(a||[]).map(x=>x.name);
-  const d=new Date(),from=iso(new Date(d.getFullYear(),d.getMonth()-1,1));
-  const {data}=await sb.from("expenses").select("*").gte("spent_on",from).order("spent_on",{ascending:false}).order("id",{ascending:false});
-  rows=data||[];
+  let r=await sb.from("accounts").select("id,name,opening_balance").order("id");noOB=false;
+  if(r.error){noOB=true;r=await sb.from("accounts").select("id,name").order("id")}
+  let a=r.data;
+  if(!a||!a.length){await sb.from("accounts").insert(DEF_ACC.map(name=>({name})));r=await sb.from("accounts").select(noOB?"id,name":"id,name,opening_balance").order("id");a=r.data}
+  accObj=(a||[]).map(x=>({id:x.id,name:x.name,ob:Number(x.opening_balance||0)}));accs=accObj.map(x=>x.name);
+  let all=[],from=0;
+  for(;;){const {data,error}=await sb.from("expenses").select("*").order("spent_on",{ascending:false}).order("id",{ascending:false}).range(from,from+999);
+    if(error||!data||!data.length)break;all=all.concat(data);if(data.length<1000)break;from+=1000}
+  rows=all;
+}
+function accStats(name,ob){
+  const m=iso(new Date()).slice(0,7),mine=rows.filter(r=>r.account===name);
+  const paidAll=sum(mine.filter(r=>r.paid)),paidMonth=sum(mine.filter(r=>r.paid&&r.spent_on.startsWith(m)));
+  return {ob,paidMonth,bal:ob-paidAll,unpaid:sum(mine.filter(r=>!r.paid))};
 }
 const sum=a=>a.reduce((t,x)=>t+Number(x.amount),0);
 function stats(){
@@ -128,10 +143,40 @@ function listView(){
   const days=[...new Set(s.mo.map(r=>r.spent_on))];
   days.forEach(d=>{const rs=s.mo.filter(r=>r.spent_on===d);h+=`<div class="day">${esc(d)} · ${fmt(sum(rs))} ج.م</div><div class="list">${rs.map(r=>item(r,true)).join("")}</div>`});
   return h+"</div>"}
+function fig(l,v,cls){return `<div class="fg"><small>${l}</small><b class="${cls||""}">${fmt(v)} ج.م</b></div>`}
 function accView(){
-  const s=stats();let h=topbar("الحسابات")+'<div class="page"><div class="list">';
-  accs.forEach(a=>{const rs=s.mo.filter(r=>r.account===a);h+=`<div class="it"><div class="ic">${svg("card")}</div><div class="m"><b>${esc(a)}</b><small>${rs.length} عملية الشهر ده</small></div><div class="amt">${fmt(sum(rs))} ج.م</div></div>`});
-  h+=`</div><div class="sec">حساب جديد</div><div style="margin:0 18px"><input id="newacc" placeholder="اسم الحساب"><button class="btn" onclick="addAcc()">إضافة حساب</button><div class="err" id="accerr"></div></div></div>`;return h}
+  const L=accObj.map(a=>({a,s:accStats(a.name,a.ob)}));
+  const T={ob:0,paidMonth:0,bal:0,unpaid:0};L.forEach(x=>{for(const k in T)T[k]+=x.s[k]});
+  let h=topbar("الحسابات")+'<div class="page">';
+  if(noOB)h+='<div class="note">لازم تشغّل أمر SQL الخاص بالرصيد الافتتاحي مرة واحدة في Supabase علشان تقدر تسجل الأرصدة.</div>';
+  h+=`<div class="tot"><div class="tt">إجمالي كل الحسابات</div><div class="grid">${fig("الرصيد الافتتاحي",T.ob)}${fig("مدفوع هذا الشهر",T.paidMonth)}${fig("الرصيد الحالي",T.bal,T.bal<0?"neg":"")}${fig("غير مدفوع (لم يُخصم)",T.unpaid,"neg")}</div></div>`;
+  h+=L.map(x=>`<div class="ac"><div class="ah"><div class="ic">${svg("card")}</div><b>${esc(x.a.name)}</b><button class="ib" style="background:none;color:var(--muted);width:34px" onclick="openAcc(${x.a.id})" aria-label="edit">${svg("edit")}</button></div><div class="grid">${fig("الرصيد الافتتاحي",x.s.ob)}${fig("مدفوع هذا الشهر",x.s.paidMonth)}${fig("الرصيد الحالي",x.s.bal,x.s.bal<0?"neg":"")}${fig("غير مدفوع (لم يُخصم)",x.s.unpaid,"neg")}</div></div>`).join("");
+  h+='<div class="foot">الرصيد الحالي = الرصيد الافتتاحي − كل المصروفات المدفوعة. المصروفات غير المدفوعة لا تُخصم، وتظهر منفصلة.</div>';
+  h+=`<div style="margin:14px 18px 0"><button class="btn" onclick="openAcc(null)">+ حساب جديد</button></div></div>`;return h}
+function openAcc(id){
+  const a=id?accObj.find(x=>x.id===id):null;
+  $("sheet").innerHTML=`<div class="sh"><h3>${a?"تعديل الحساب":"حساب جديد"}</h3>
+<div class="lab">اسم الحساب</div><input id="a_name" value="${a?esc(a.name):""}" placeholder="مثلاً: كريدت 3">
+<div class="lab">الرصيد الافتتاحي (ج.م)</div><input id="a_ob" type="text" inputmode="decimal" value="${a?a.ob:0}" ${noOB?"disabled":""}>
+<div class="tag">${noOB?"شغّل أمر SQL أولاً لتفعيل الرصيد الافتتاحي":"اكتبه مرة واحدة، وتقدر تعدله بعدين"}</div>
+<div class="sf"><div class="err" id="serr" style="margin:0 0 6px;min-height:0"></div><button class="btn" onclick="saveAcc(${a?a.id:"null"})">حفظ</button><button class="link" onclick="closeSheet()">إلغاء</button></div></div>`;
+  $("sheet").classList.remove("hidden");
+}
+async function saveAcc(id){
+  const name=$("a_name").value.trim(),ob=parseFloat(ar($("a_ob").value.trim()||"0"));
+  if(!name){$("serr").textContent="اكتب اسم الحساب";return}
+  if(isNaN(ob)){$("serr").textContent="الرصيد لازم يكون رقم";return}
+  const old=id?accObj.find(x=>x.id===id):null;
+  if(accObj.some(x=>x.name===name&&x.id!==id)){$("serr").textContent="الاسم ده موجود بالفعل";return}
+  const rec=noOB?{name}:{name,opening_balance:ob};
+  let e;
+  if(id){({error:e}=await sb.from("accounts").update(rec).eq("id",id));
+    if(!e&&old.name!==name){const r2=await sb.from("expenses").update({account:name}).eq("account",old.name);
+      if(r2.error){$("serr").textContent="اتغير الاسم لكن مصروفات قديمة لسه بالاسم القديم: "+r2.error.message;await loadAll();render();return}}}
+  else({error:e}=await sb.from("accounts").insert(rec));
+  if(e){$("serr").textContent=e.message;return}
+  closeSheet();await loadAll();render();
+}
 function repView(){
   const s=stats(),tot=s.mt||1;let h=topbar("التقارير")+`<div class="page"><div class="sec">حسب النوع · الشهر ده</div><div class="list">`;
   const by=CATS.map(c=>({c,v:sum(s.mo.filter(r=>r.category===c))})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
@@ -144,7 +189,6 @@ function render(){
   $("nav").innerHTML=T.map(t=>`<button class="${tab===t[0]?"on":""}" onclick="go('${t[0]}')">${svg(t[2])}${t[1]}</button>`).join("");
 }
 function go(t){tab=t;render();scrollTo(0,0)}
-async function addAcc(){const n=$("newacc").value.trim();if(!n)return;const {error}=await sb.from("accounts").insert({name:n});if(error){$("accerr").textContent=error.message;return}await loadAll();render()}
 async function del(id){if(!confirm("حذف المصروف ده؟"))return;const {error}=await sb.from("expenses").delete().eq("id",id);if(error){alert(error.message);return}await loadAll();render()}
 /* add / edit sheet */
 let sel={cat:"أكل",acc:"",paid:true};
