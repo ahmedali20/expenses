@@ -80,6 +80,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
 const ar=s=>s.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/٫/g,".");
+const num=s=>{let t=ar(String(s).replace(/−/g,"-")).trim();const neg=t.indexOf("-")>-1;t=t.replace(/-/g,"");const v=parseFloat(t);return isNaN(v)?NaN:(neg?-v:v)};
 const iso=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
 let sb,rows=[],accs=[],accObj=[],noOB=false,tab="home",editing=null;
 try{sb=supabase.createClient(CFG.URL,CFG.KEY)}catch(e){$("lerr").textContent="تعذر التشغيل: "+e.message}
@@ -149,21 +150,21 @@ function accView(){
   const T={ob:0,paidMonth:0,bal:0,unpaid:0};L.forEach(x=>{for(const k in T)T[k]+=x.s[k]});
   let h=topbar("الحسابات")+'<div class="page">';
   if(noOB)h+='<div class="note">لازم تشغّل أمر SQL الخاص بالرصيد الافتتاحي مرة واحدة في Supabase علشان تقدر تسجل الأرصدة.</div>';
-  h+=`<div class="tot"><div class="tt">إجمالي كل الحسابات</div><div class="grid">${fig("الرصيد الافتتاحي",T.ob)}${fig("مدفوع هذا الشهر",T.paidMonth)}${fig("الرصيد الحالي",T.bal,T.bal<0?"neg":"")}${fig("غير مدفوع (لم يُخصم)",T.unpaid,"neg")}</div></div>`;
-  h+=L.map(x=>`<div class="ac"><div class="ah"><div class="ic">${svg("card")}</div><b>${esc(x.a.name)}</b><button class="ib" style="background:none;color:var(--muted);width:34px" onclick="openAcc(${x.a.id})" aria-label="edit">${svg("edit")}</button></div><div class="grid">${fig("الرصيد الافتتاحي",x.s.ob)}${fig("مدفوع هذا الشهر",x.s.paidMonth)}${fig("الرصيد الحالي",x.s.bal,x.s.bal<0?"neg":"")}${fig("غير مدفوع (لم يُخصم)",x.s.unpaid,"neg")}</div></div>`).join("");
+  h+=`<div class="tot"><div class="tt">إجمالي كل الحسابات</div><div class="grid">${fig("الرصيد الافتتاحي",T.ob,T.ob<0?"neg":"")}${fig("مدفوع هذا الشهر",T.paidMonth)}${fig("الرصيد الحالي",T.bal,T.bal<0?"neg":"")}${fig("غير مدفوع (لم يُخصم)",T.unpaid,"neg")}</div></div>`;
+  h+=L.map(x=>`<div class="ac"><div class="ah"><div class="ic">${svg("card")}</div><b>${esc(x.a.name)}</b><button class="ib" style="background:none;color:var(--muted);width:34px" onclick="openAcc(${x.a.id})" aria-label="edit">${svg("edit")}</button></div><div class="grid">${fig("الرصيد الافتتاحي",x.s.ob,x.s.ob<0?"neg":"")}${fig("مدفوع هذا الشهر",x.s.paidMonth)}${fig("الرصيد الحالي",x.s.bal,x.s.bal<0?"neg":"")}${fig("غير مدفوع (لم يُخصم)",x.s.unpaid,"neg")}</div></div>`).join("");
   h+='<div class="foot">الرصيد الحالي = الرصيد الافتتاحي − كل المصروفات المدفوعة. المصروفات غير المدفوعة لا تُخصم، وتظهر منفصلة.</div>';
   h+=`<div style="margin:14px 18px 0"><button class="btn" onclick="openAcc(null)">+ حساب جديد</button></div></div>`;return h}
 function openAcc(id){
   const a=id?accObj.find(x=>x.id===id):null;
   $("sheet").innerHTML=`<div class="sh"><h3>${a?"تعديل الحساب":"حساب جديد"}</h3>
 <div class="lab">اسم الحساب</div><input id="a_name" value="${a?esc(a.name):""}" placeholder="مثلاً: كريدت 3">
-<div class="lab">الرصيد الافتتاحي (ج.م)</div><input id="a_ob" type="text" inputmode="decimal" value="${a?a.ob:0}" ${noOB?"disabled":""}>
-<div class="tag">${noOB?"شغّل أمر SQL أولاً لتفعيل الرصيد الافتتاحي":"اكتبه مرة واحدة، وتقدر تعدله بعدين"}</div>
+<div class="lab">الرصيد الافتتاحي (ج.م)</div><input id="a_ob" type="text" inputmode="decimal" dir="ltr" style="text-align:right" value="${a?a.ob:0}" ${noOB?"disabled":""}>
+<div class="tag">${noOB?"شغّل أمر SQL أولاً لتفعيل الرصيد الافتتاحي":"اكتبه مرة واحدة، وتقدر تعدله بعدين. لو الحساب عليه فلوس (زي الكريدت كارد) اكتبه بالسالب: 3000-"}</div>
 <div class="sf"><div class="err" id="serr" style="margin:0 0 6px;min-height:0"></div><button class="btn" onclick="saveAcc(${a?a.id:"null"})">حفظ</button><button class="link" onclick="closeSheet()">إلغاء</button></div></div>`;
   $("sheet").classList.remove("hidden");
 }
 async function saveAcc(id){
-  const name=$("a_name").value.trim(),ob=parseFloat(ar($("a_ob").value.trim()||"0"));
+  const name=$("a_name").value.trim(),ob=num($("a_ob").value.trim()||"0");
   if(!name){$("serr").textContent="اكتب اسم الحساب";return}
   if(isNaN(ob)){$("serr").textContent="الرصيد لازم يكون رقم";return}
   const old=id?accObj.find(x=>x.id===id):null;
