@@ -30,7 +30,8 @@ input:focus{border-color:var(--blue)}
 .nav button{background:none;color:var(--muted);font-size:10.5px;width:70px;display:flex;flex-direction:column;align-items:center;gap:2px}.nav .on{color:var(--blue);font-weight:700}
 .add{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);height:52px;padding:0 24px;border-radius:26px;background:var(--pill);color:var(--pilltx);display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;box-shadow:0 12px 26px #0004;z-index:9}
 .add u{background:var(--blue);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:18px;text-decoration:none;color:#fff}
-.page{padding-bottom:170px}
+.page{padding-bottom:calc(env(safe-area-inset-bottom) + 210px)}
+.fade{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:520px;bottom:0;height:150px;background:linear-gradient(to top,var(--bg) 62%,transparent);pointer-events:none;z-index:8}
 .top2{padding:calc(env(safe-area-inset-top) + 24px) 22px 6px;display:flex;justify-content:space-between;align-items:center}.top2 h2{font-size:22px}
 .top2 .ib{background:var(--card);color:var(--text);box-shadow:var(--shadow)}
 .bar2{height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden}.bar2 i{display:block;height:100%;background:var(--blue);border-radius:4px}
@@ -54,7 +55,7 @@ input:focus{border-color:var(--blue)}
 <input id="em" type="email" placeholder="الإيميل" autocomplete="username"><input id="pw" type="password" placeholder="الباسورد" autocomplete="current-password">
 <button class="btn" id="lgBtn">دخول</button><div class="err" id="lerr"></div></div>
 <div id="app" class="hidden"><div id="view"></div>
-<button class="add" id="addBtn"><u>+</u>إضافة مصروف</button>
+<div class="fade"></div><button class="add" id="addBtn"><u>+</u>إضافة مصروف</button>
 <div class="nav" id="nav"></div></div>
 <div id="sheet" class="sheet hidden"></div>
 
