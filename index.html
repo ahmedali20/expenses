@@ -58,6 +58,8 @@ input:focus{border-color:var(--blue)}
 .ah{display:flex;align-items:center;gap:10px;margin-bottom:12px}.ah b{flex:1;font-size:15px}.ah .ic{width:38px;height:38px}
 .note{margin:12px 18px 0;padding:12px 14px;border-radius:14px;background:#fff3cd;color:#7a5b00;font-size:13px}
 .foot{margin:12px 24px 0;font-size:11.5px;color:var(--muted);line-height:1.7}
+
+.obrow{display:flex;gap:10px;align-items:stretch}.obrow input{margin:0;flex:1;min-width:0}.sgn{flex:none;padding:0 16px;border-radius:14px;background:var(--red);color:#fff;font-weight:700;font-size:15px;white-space:nowrap}.sgn:disabled{opacity:.4}
 </style></head><body><div id="login"><h1>مصاريفي</h1><p>سجّل دخولك علشان تشوف مصاريفك</p>
 <input id="em" type="email" placeholder="الإيميل" autocomplete="username"><input id="pw" type="password" placeholder="الباسورد" autocomplete="current-password">
 <button class="btn" id="lgBtn">دخول</button><div class="err" id="lerr"></div></div>
@@ -80,7 +82,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:2});
 const ar=s=>s.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/٫/g,".");
-const num=s=>{let t=ar(String(s).replace(/−/g,"-")).trim();const neg=t.indexOf("-")>-1;t=t.replace(/-/g,"");const v=parseFloat(t);return isNaN(v)?NaN:(neg?-v:v)};
+const num=s=>{let t=ar(String(s).replace(/[−–‒‐‑—﹣－۔]/g,"-")).trim();const neg=t.indexOf("-")>-1;t=t.replace(/-/g,"");const v=parseFloat(t);return isNaN(v)?NaN:(neg?-v:v)};
 const iso=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
 let sb,rows=[],accs=[],accObj=[],noOB=false,tab="home",editing=null;
 try{sb=supabase.createClient(CFG.URL,CFG.KEY)}catch(e){$("lerr").textContent="تعذر التشغيل: "+e.message}
@@ -144,22 +146,23 @@ function listView(){
   const days=[...new Set(s.mo.map(r=>r.spent_on))];
   days.forEach(d=>{const rs=s.mo.filter(r=>r.spent_on===d);h+=`<div class="day">${esc(d)} · ${fmt(sum(rs))} ج.م</div><div class="list">${rs.map(r=>item(r,true)).join("")}</div>`});
   return h+"</div>"}
-function fig(l,v,cls){return `<div class="fg"><small>${l}</small><b class="${cls||""}">${fmt(v)} ج.م</b></div>`}
+function fig(l,v,cls,debt){return `<div class="fg"><small>${l}</small><b class="${cls||""}">${debt&&v<0?"عليك "+fmt(-v):fmt(v)} ج.م</b></div>`}
+function flipSign(){const i=$("a_ob");let t=String(i.value).replace(/[−–‒‐‑—﹣－]/g,"-").trim();t=t.indexOf("-")>-1?t.replace(/-/g,"").trim():"-"+(t||"");i.value=t;i.focus()}
 function accView(){
   const L=accObj.map(a=>({a,s:accStats(a.name,a.ob)}));
   const T={ob:0,paidMonth:0,bal:0,unpaid:0};L.forEach(x=>{for(const k in T)T[k]+=x.s[k]});
   let h=topbar("الحسابات")+'<div class="page">';
   if(noOB)h+='<div class="note">لازم تشغّل أمر SQL الخاص بالرصيد الافتتاحي مرة واحدة في Supabase علشان تقدر تسجل الأرصدة.</div>';
-  h+=`<div class="tot"><div class="tt">إجمالي كل الحسابات</div><div class="grid">${fig("الرصيد الافتتاحي",T.ob,T.ob<0?"neg":"")}${fig("مدفوع هذا الشهر",T.paidMonth)}${fig("الرصيد الحالي",T.bal,T.bal<0?"neg":"")}${fig("غير مدفوع (لم يُخصم)",T.unpaid,"neg")}</div></div>`;
-  h+=L.map(x=>`<div class="ac"><div class="ah"><div class="ic">${svg("card")}</div><b>${esc(x.a.name)}</b><button class="ib" style="background:none;color:var(--muted);width:34px" onclick="openAcc(${x.a.id})" aria-label="edit">${svg("edit")}</button></div><div class="grid">${fig("الرصيد الافتتاحي",x.s.ob,x.s.ob<0?"neg":"")}${fig("مدفوع هذا الشهر",x.s.paidMonth)}${fig("الرصيد الحالي",x.s.bal,x.s.bal<0?"neg":"")}${fig("غير مدفوع (لم يُخصم)",x.s.unpaid,"neg")}</div></div>`).join("");
+  h+=`<div class="tot"><div class="tt">إجمالي كل الحسابات</div><div class="grid">${fig("الرصيد الافتتاحي",T.ob,T.ob<0?"neg":"",1)}${fig("مدفوع هذا الشهر",T.paidMonth)}${fig("الرصيد الحالي",T.bal,T.bal<0?"neg":"",1)}${fig("غير مدفوع (لم يُخصم)",T.unpaid,"neg")}</div></div>`;
+  h+=L.map(x=>`<div class="ac"><div class="ah"><div class="ic">${svg("card")}</div><b>${esc(x.a.name)}</b><button class="ib" style="background:none;color:var(--muted);width:34px" onclick="openAcc(${x.a.id})" aria-label="edit">${svg("edit")}</button></div><div class="grid">${fig("الرصيد الافتتاحي",x.s.ob,x.s.ob<0?"neg":"",1)}${fig("مدفوع هذا الشهر",x.s.paidMonth)}${fig("الرصيد الحالي",x.s.bal,x.s.bal<0?"neg":"",1)}${fig("غير مدفوع (لم يُخصم)",x.s.unpaid,"neg")}</div></div>`).join("");
   h+='<div class="foot">الرصيد الحالي = الرصيد الافتتاحي − كل المصروفات المدفوعة. المصروفات غير المدفوعة لا تُخصم، وتظهر منفصلة.</div>';
   h+=`<div style="margin:14px 18px 0"><button class="btn" onclick="openAcc(null)">+ حساب جديد</button></div></div>`;return h}
 function openAcc(id){
   const a=id?accObj.find(x=>x.id===id):null;
   $("sheet").innerHTML=`<div class="sh"><h3>${a?"تعديل الحساب":"حساب جديد"}</h3>
 <div class="lab">اسم الحساب</div><input id="a_name" value="${a?esc(a.name):""}" placeholder="مثلاً: كريدت 3">
-<div class="lab">الرصيد الافتتاحي (ج.م)</div><input id="a_ob" type="text" inputmode="decimal" dir="ltr" style="text-align:right" value="${a?a.ob:0}" ${noOB?"disabled":""}>
-<div class="tag">${noOB?"شغّل أمر SQL أولاً لتفعيل الرصيد الافتتاحي":"اكتبه مرة واحدة، وتقدر تعدله بعدين. لو الحساب عليه فلوس (زي الكريدت كارد) اكتبه بالسالب: 3000-"}</div>
+<div class="lab">الرصيد الافتتاحي (ج.م)</div><div class="obrow"><input id="a_ob" type="text" inputmode="decimal" dir="ltr" style="text-align:right" value="${a?a.ob:0}" ${noOB?"disabled":""}><button type="button" class="sgn" onclick="flipSign()" ${noOB?"disabled":""}>− سالب</button></div>
+<div class="tag">${noOB?"شغّل أمر SQL أولاً لتفعيل الرصيد الافتتاحي":"اكتبه مرة واحدة، وتقدر تعدله بعدين. لو الحساب عليه فلوس (زي الكريدت كارد) دوس زرار − سالب علشان يبقى عليك (الرصيد بالسالب)"}</div>
 <div class="sf"><div class="err" id="serr" style="margin:0 0 6px;min-height:0"></div><button class="btn" onclick="saveAcc(${a?a.id:"null"})">حفظ</button><button class="link" onclick="closeSheet()">إلغاء</button></div></div>`;
   $("sheet").classList.remove("hidden");
 }
