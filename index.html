@@ -1,5 +1,5 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#161047"><title>مصاريفي</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#161047"><title>مصاريفي</title><link rel="manifest" href="app.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="assets/icon-192.png">
 <style>:root{--bg:#f2f5fb;--card:#fff;--text:#14213d;--muted:#7a869f;--line:#eef1f7;--blue:#2f6bff;--h1:#1746d6;--h2:#4d8bff;--red:#e5484d;--shadow:0 10px 30px #14213d12;--pill:#14213d;--pilltx:#fff;--nav:#fff;--inp:#f2f5fb;--ic:#e3f0ff}
 [data-theme=dark]{--bg:#0b1020;--card:#141b30;--text:#e8ecf7;--muted:#8b97b5;--line:#222c47;--blue:#5b8cff;--h1:#0d1f5c;--h2:#1a3a9c;--red:#ff6b70;--shadow:0 10px 30px #0006;--pill:#5b8cff;--pilltx:#fff;--nav:#10162a;--inp:#0b1020;--ic:#1b2a52}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -250,4 +250,4 @@ async function dictate(){
   r.onresult=e=>applyText(e.results[0][0].transcript);
   r.onerror=e=>{msg.textContent="خطأ: "+e.error};r.onend=()=>b.classList.remove("rec");r.start();
 }
-</script><script src="assets/next.js" defer></script></body></html>
+</script><script src="assets/next.js" defer></script><script src="assets/finance.js" defer></script></body></html>

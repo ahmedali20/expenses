@@ -1,0 +1,4 @@
+Tesseract.js 6.0.1 npm package (Apache-2.0), including its emitted third-party notices.
+Tesseract.js-core 6.1.2 npm package (Apache-2.0), LSTM browser cores only.
+English and Arabic model files from tesseract-ocr/tessdata_fast 4.1.0 (Apache-2.0), gzip compressed.
+The app loads these static resources from its own origin only. The selected image stays on device.
