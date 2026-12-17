@@ -1,5 +1,5 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1746d6"><title>مصاريفي</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#161047"><title>مصاريفي</title>
 <style>:root{--bg:#f2f5fb;--card:#fff;--text:#14213d;--muted:#7a869f;--line:#eef1f7;--blue:#2f6bff;--h1:#1746d6;--h2:#4d8bff;--red:#e5484d;--shadow:0 10px 30px #14213d12;--pill:#14213d;--pilltx:#fff;--nav:#fff;--inp:#f2f5fb;--ic:#e3f0ff}
 [data-theme=dark]{--bg:#0b1020;--card:#141b30;--text:#e8ecf7;--muted:#8b97b5;--line:#222c47;--blue:#5b8cff;--h1:#0d1f5c;--h2:#1a3a9c;--red:#ff6b70;--shadow:0 10px 30px #0006;--pill:#5b8cff;--pilltx:#fff;--nav:#10162a;--inp:#0b1020;--ic:#1b2a52}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -60,12 +60,8 @@ input:focus{border-color:var(--blue)}
 .foot{margin:12px 24px 0;font-size:11.5px;color:var(--muted);line-height:1.7}
 
 .obrow{display:flex;gap:10px;align-items:stretch}.obrow input{margin:0;flex:1;min-width:0}.sgn{flex:none;padding:0 16px;border-radius:14px;background:var(--red);color:#fff;font-weight:700;font-size:15px;white-space:nowrap}.sgn:disabled{opacity:.4}
-</style></head><body><div id="login"><h1>مصاريفي</h1><p>سجّل دخولك علشان تشوف مصاريفك</p>
-<input id="em" type="email" placeholder="الإيميل" autocomplete="username"><input id="pw" type="password" placeholder="الباسورد" autocomplete="current-password">
-<button class="btn" id="lgBtn">دخول</button><div class="err" id="lerr"></div></div>
-<div id="app" class="hidden"><div id="view"></div>
-<div class="fade"></div><button class="add" id="addBtn"><u>+</u>إضافة مصروف</button>
-<div class="nav" id="nav"></div></div>
+</style><link rel="stylesheet" href="assets/next.css"></head><body><main id="login"><div class="loginShell"><div class="logo" aria-hidden="true">ج.م</div><h1>مصاريفي</h1><p>مصاريفك وميزانيتك في مكان واحد</p><form id="loginForm"><label for="em">الإيميل</label><input id="em" required type="email" placeholder="you@example.com" autocomplete="username" dir="ltr"><label for="pw">الباسورد</label><input id="pw" required type="password" autocomplete="current-password"><button class="btn" id="lgBtn">دخول</button><div class="err" id="lerr" role="alert"></div></form><button class="link" id="demoBtn" type="button">شوف نسخة تجريبية</button></div></main>
+<div id="app" class="hidden"><main id="view"></main><nav class="nav" id="nav" aria-label="أقسام التطبيق"></nav></div>
 <div id="sheet" class="sheet hidden"></div>
 
 <script>window.importScripts=function(){};</script>
@@ -254,7 +250,4 @@ async function dictate(){
   r.onresult=e=>applyText(e.results[0][0].transcript);
   r.onerror=e=>{msg.textContent="خطأ: "+e.error};r.onend=()=>b.classList.remove("rec");r.start();
 }
-$("lgBtn").onclick=login;$("addBtn").onclick=()=>openSheet();
-document.addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("login").classList.contains("hidden"))login()});
-if(sb)init();
-</script></body></html>
+</script><script src="assets/next.js" defer></script></body></html>
