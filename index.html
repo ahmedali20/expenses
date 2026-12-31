@@ -159,6 +159,7 @@ function openAcc(id){
 <div class="lab">اسم الحساب</div><input id="a_name" value="${a?esc(a.name):""}" placeholder="مثلاً: كريدت 3">
 <div class="lab">الرصيد الافتتاحي (ج.م)</div><div class="obrow"><input id="a_ob" type="text" inputmode="decimal" dir="ltr" style="text-align:right" value="${a?a.ob:0}" ${noOB?"disabled":""}><button type="button" class="sgn" onclick="flipSign()" ${noOB?"disabled":""}>− سالب</button></div>
 <div class="tag">${noOB?"شغّل أمر SQL أولاً لتفعيل الرصيد الافتتاحي":"اكتبه مرة واحدة، وتقدر تعدله بعدين. لو الحساب عليه فلوس (زي الكريدت كارد) دوس زرار − سالب علشان يبقى عليك (الرصيد بالسالب)"}</div>
+<label class="checkLine"><input id="a_card" type="checkbox" ${a&&a.card?"checked":""}> ده كارت ائتمان (بيتحسب عليه أقساط ومديونية)</label>
 <div class="sf"><div class="err" id="serr" style="margin:0 0 6px;min-height:0"></div><button class="btn" onclick="saveAcc(${a?a.id:"null"})">حفظ</button><button class="link" onclick="closeSheet()">إلغاء</button></div></div>`;
   $("sheet").classList.remove("hidden");
 }
@@ -169,13 +170,18 @@ async function saveAcc(id){
   const old=id?accObj.find(x=>x.id===id):null;
   if(accObj.some(x=>x.name===name&&x.id!==id)){$("serr").textContent="الاسم ده موجود بالفعل";return}
   const rec=noOB?{name}:{name,opening_balance:ob};
-  let e;
-  if(id){({error:e}=await sb.from("accounts").update(rec).eq("id",id));
-    if(!e&&old.name!==name){const r2=await sb.from("expenses").update({account:name}).eq("account",old.name);
-      if(r2.error){$("serr").textContent="اتغير الاسم لكن مصروفات قديمة لسه بالاسم القديم: "+r2.error.message;await loadAll();render();return}}}
-  else({error:e}=await sb.from("accounts").insert(rec));
+  const cardBox=$("a_card"),wantCard=!!(cardBox&&cardBox.checked);
+  if(!noOB&&cardBox)rec.is_card=wantCard;
+  let e,cardOnDevice=false;
+  const write=()=>id?sb.from("accounts").update(rec).eq("id",id):sb.from("accounts").insert(rec);
+  ({error:e}=await write());
+  if(e&&e.code==="42703"&&rec.is_card!==undefined){delete rec.is_card;cardOnDevice=true;({error:e}=await write())}
+  if(!e&&id&&old.name!==name){const r2=await sb.from("expenses").update({account:name}).eq("account",old.name);
+    if(r2.error){$("serr").textContent="اتغير الاسم لكن مصروفات قديمة لسه بالاسم القديم: "+r2.error.message;await loadAll();render();return}}
   if(e){$("serr").textContent=e.message;return}
+  if(cardOnDevice&&!demo){local.cards=local.cards||{};if(!id){await loadAll();const made=accObj.find(a=>a.name===name);if(made){local.cards[String(made.id)]=wantCard;persist()}}else{if(wantCard)local.cards[String(id)]=true;else delete local.cards[String(id)];persist()}}
   closeSheet();await loadAll();render();
+  if(cardOnDevice)toast("علامة الكارت اتحفظت على الجهاز ده. شغّل أمر SQL عشان تتزامن مع حسابك.");
 }
 function repView(){
   const s=stats(),tot=s.mt||1;let h=topbar("التقارير")+`<div class="page"><div class="sec">حسب النوع · الشهر ده</div><div class="list">`;

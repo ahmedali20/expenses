@@ -12,3 +12,12 @@ An Arabic, RTL expense tracker. It uses the existing Supabase project and works 
 The phase 2 sections that need new tables do not allow writes if the schema has not been set up. The original accounts and expenses still work. A logged-in backup restores missing entries to the same account; it never overwrites existing entries and never restores the device PIN. The PIN is a local screen lock, not encryption or a substitute for OS or account security.
 
 Receipt image recognition runs on device, using models served from the same origin; verify the extracted items before saving. Dashboard and reports count recorded paid and unpaid purchases and bill/installment payments. Transfers, savings contributions and savings-circle payments are not counted as expenses. The app uses an internet connection for sign-in and account data. No household sharing is included.
+
+## Bills, cards and installments (Dec 31, 2026)
+
+Run `supabase/cards-and-bills.sql` once in the same project before using the new parts. It only adds two columns (`accounts.is_card`, `expenses.auto_key`) and a unique index; no row is changed.
+
+- **Bills.** A bill is a monthly template: title, amount, due day and the account it is paid from. The "فواتير" tab shows the current month with what is paid and what is left, and records that month's payment against the chosen account.
+- **Cards.** Tick "ده كارت ائتمان" in the account sheet. A card's debt is its negative balance, and the "كروت" tab shows the debt, this month's installment charges and a "دفعت الكارت" button.
+- **Installments on a card.** An installment can be linked to a card plus a start month (the month of the next unpaid installment). On the first open of each new month the app posts that month's charge on the card as a paid expense in the category "التزامات", so the card's debt grows by itself. The list of posted months lives in the installment record's `payload.posted`, which keeps posting idempotent; the unique index on `expenses.auto_key` is a second guard. A card-linked installment has no manual "سجّل شهر" button, so the month is never counted twice.
+- **Paying the card.** "دفعت الكارت" records a transfer from the chosen account to the card for the exact amount paid, which lowers the debt by that amount. A card payment is not spending, so it does not appear in the month's expenses.
