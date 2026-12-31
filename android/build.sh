@@ -7,13 +7,13 @@ BT=$SDK/build-tools/34.0.0
 PLAT=$SDK/platforms/android-34/android.jar
 KS=${KS:-/tmp/vk.jks}
 KSPW=${KSPW:?keystore password required}
-OUT=${OUT:-$HOME/dev/app-sms/build/masrofy-v1.5.apk}
+OUT=${OUT:-$HOME/dev/app-sms/build/masrofy-v1.6.apk}
 cd "$(dirname "$0")"
 rm -rf build && mkdir -p build/gen build/classes build/dex
 $BT/aapt2 compile --dir res -o build/res.zip
 $BT/aapt2 link -o build/base.apk -I "$PLAT" --manifest AndroidManifest.xml -R build/res.zip \
   --java build/gen --auto-add-overlay --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 6 --version-name 1.5
+  --version-code 7 --version-name 1.6
 javac -encoding UTF-8 -source 8 -target 8 -nowarn -Xlint:-options -classpath "$PLAT" -d build/classes \
   $(find src build/gen -name '*.java')
 $BT/d8 --lib "$PLAT" --min-api 23 --output build/dex $(find build/classes -name '*.class')

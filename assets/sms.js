@@ -70,6 +70,15 @@ function smsSuggestWallet(d) {
     accs.find(a => /كاش|cash/.test(a) && d.source !== 'card');
   return guess || accs[0] || '';
 }
+function smsSuggestIncome(d) {
+  const s = smsSettings(), key = 'in:' + smsKey(d);
+  if (s.wallets[key] && accs.includes(s.wallets[key])) return s.wallets[key];
+  const hay = `${d.bank || ''} ${d.sender || ''}`.toLowerCase();
+  const byName = accs.find(a => hay.includes(a.toLowerCase()));
+  const savings = accs.find(a => /توفير|حساب|saving|إنستاباي|انستاباي|instapay/i.test(a));
+  const notCard = accs.find(a => !/كريدت|بطاقة|card|ائتمان/i.test(a));
+  return byName || savings || notCard || accs[0] || '';
+}
 function smsSuggestCat(d) {
   const s = smsSettings(), merchant = (d.merchant || '').trim().toLowerCase();
   if (merchant && s.cats[merchant] && categories().includes(s.cats[merchant])) return s.cats[merchant];
@@ -108,10 +117,10 @@ function smsPoll() {
 }
 function smsPrepare(d) {
   smsCur = d;
-  smsKind = smsIsWithdrawal(d) ? 'transfer' : 'expense';
+  smsKind = d.kind === 'income' ? 'income' : (smsIsWithdrawal(d) ? 'transfer' : 'expense');
   smsPick = {
     cat: smsSuggestCat(d),
-    wallet: smsSuggestWallet(d),
+    wallet: smsKind === 'income' ? smsSuggestIncome(d) : smsSuggestWallet(d),
     from: smsSuggestCard(d),
     to: smsSuggestCash(),
   };
@@ -126,12 +135,19 @@ function smsSwitch(kind) { smsKind = kind; smsDraw(); }
 function smsDraw() {
   const d = smsCur; if (!d) return;
   const when = [d.time, d.date].filter(Boolean).join(' · ');
-  const head = `<div class="smsHead"><span class="smsBadge">${smsKind === 'transfer' ? 'سحب كاش' : 'رسالة مصروف'}</span><span class="hint">${esc(d.sender || '')}</span></div>`;
+  const head = `<div class="smsHead"><span class="smsBadge">${smsKind === 'transfer' ? 'سحب كاش' : smsKind === 'income' ? 'فلوس داخلة' : 'رسالة مصروف'}</span><span class="hint">${esc(d.sender || '')}</span></div>`;
   const amount = `<div class="smsAmount">${cash(Number(d.amount))}</div>`;
   const meta = `<p class="smsFrom">${esc(smsSourceLabel(d))}</p>${d.merchant ? `<p class="smsMerchant">${esc(d.merchant)}</p>` : ''}${when ? `<p class="smsMeta"><bdi>${esc(when)}</bdi></p>` : ''}`;
 
   let body;
-  if (smsKind === 'transfer') {
+  if (smsKind === 'income') {
+    body = `<h3>وصلك كده؟</h3>${amount}${meta}
+      <label>دخل على أنهي حساب؟</label>
+      <div class="chips" id="smsWallets"></div>
+      <p class="hint">هيتسجل دخل على الحساب اللي تختاره، ومش هيتحسب مصروف ولا هينزل من أي رصيد. نص الرسالة ما بيطلعش من الموبايل.</p>
+      <p class="err" id="smsErr" role="alert"></p>
+      <div class="sf"><button class="btn" type="button" onclick="smsAccept()">أيوه، سجّله دخل</button><button class="link" type="button" onclick="smsDecline()">لأ، مش دخل</button></div>`;
+  } else if (smsKind === 'transfer') {
     body = `<h3>السحب مش مصروف. نحوّله من البطاقة للكاش؟</h3>${amount}${meta}
       <label>اتخصم من أنهي حساب؟</label>
       <div class="chips" id="smsFrom"></div>
@@ -157,6 +173,10 @@ function smsDraw() {
   smsChips();
 }
 function smsChips() {
+  if (smsKind === 'income') {
+    $('smsWallets').innerHTML = accs.map(w => `<button type="button" class="chip ${smsPick.wallet === w ? 'on' : ''}" onclick="smsChoose('wallet',${JSON.stringify(w)})">${esc(w)}</button>`).join('');
+    return;
+  }
   if (smsKind === 'transfer') {
     $('smsFrom').innerHTML = accs.map(a => `<button type="button" class="chip ${smsPick.from === a ? 'on' : ''}" onclick="smsChoose('from',${JSON.stringify(a)})">${esc(a)}</button>`).join('');
     $('smsTo').innerHTML = accs.map(a => `<button type="button" class="chip ${smsPick.to === a ? 'on' : ''}" onclick="smsChoose('to',${JSON.stringify(a)})">${esc(a)}</button>`).join('');
@@ -188,7 +208,24 @@ async function smsAccept(auto) {
   spending = true;
   let createdId = null, done = '';
   try {
-    if (smsKind === 'transfer') {
+    if (smsKind === 'income') {
+      const to = smsPick.wallet || accs[0];
+      if (!to) { $('smsErr').textContent = 'ضيف حساب الأول عشان أقدر أسجل الدخل.'; return; }
+      const payload = { title: d.merchant ? `تحويل وارد من ${d.merchant}` : 'تحويل وارد', amount, to: String(smsAccount(to).id), date: d.date || iso(new Date()) };
+      if (demo) {
+        const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+        records.push({ id, kind: 'income', payload });
+        createdId = id;
+      } else {
+        const { data, error } = await sb.from('masrofy_records').insert({ kind: 'income', payload }).select('id').single();
+        if (error) throw error;
+        createdId = data ? data.id : null;
+        await refreshRecords();
+      }
+      const st = smsSettings();
+      st.wallets['in:' + smsKey(d)] = to; persist();
+      done = `اتسجل دخل على ${to}`;
+    } else if (smsKind === 'transfer') {
       const from = smsPick.from, to = smsPick.to;
       if (!from || !to) { $('smsErr').textContent = 'اختار الحساب اللي اتخصم منه واللي دخل فيه الكاش.'; return; }
       if (from === to) { $('smsErr').textContent = 'اختار حسابين مختلفين.'; return; }
@@ -217,7 +254,7 @@ async function smsAccept(auto) {
       done = 'اتسجل من الرسالة';
     }
     smsConsume(d.id); smsCur = null; closeSheet(); render();
-    if (auto) smsToastUndo(done, createdId, smsKind === 'transfer');
+    if (auto) smsToastUndo(done, createdId, smsKind === 'transfer' || smsKind === 'income');
     else toast(done);
   } catch {
     const el = $('smsErr');
@@ -264,6 +301,7 @@ window.masrofySmsYes = async function (id) {
   smsPrepare(d);
   // a withdrawal needs a card and a cash wallet we are sure about; otherwise ask in the prompt
   if (smsKind === 'transfer' && (!smsPick.from || !smsPick.to || smsPick.from === smsPick.to)) { smsDraw(); return; }
+  if (smsKind === 'income' && !smsPick.wallet) { smsDraw(); return; }
   await smsAccept(true);
 };
 
@@ -282,7 +320,7 @@ function smsSettingsBlock() {
   return panel('bell', 'رسائل المصاريف', `<div class="stack">
     <p class="hint">مصاريفي بيقرا رسايل البنك وفودافون كاش وإنستاباي اللي بتوصل على الموبايل ده، ويسألك «صرفت كده؟» قبل ما يسجل أي مصروف. نص الرسالة ما بيطلعش من الموبايل، واللي بيتسجل هو المبلغ والتصنيف والحساب اللي انت أكدتهم.</p>
     ${controls}
-    <p class="hint">السحب من ماكينة ATM بيتسجل تحويل من البطاقة للكاش، مش مصروف. ولو قلت «لأ» على رسالة، مش هسألك عنها تاني. تقدر تقفل القراءة من هنا في أي وقت.</p>
+    <p class="hint">الرسالة اللي فيها فلوس داخلة (تحويل وارد أو إيداع) بيتسألك عليها «وصلك كده؟» وبتتسجل دخل على الحساب، مش مصروف. والسحب من ماكينة ATM بيتسجل تحويل من البطاقة للكاش، مش مصروف. ولو قلت «لأ» على رسالة، مش هسألك عنها تاني. تقدر تقفل القراءة من هنا في أي وقت.</p>
   </div>`);
 }
 

@@ -12,15 +12,15 @@ import java.util.regex.Pattern;
 public final class SmsParser {
 
     public static final class Draft {
-        public final String id, sender, bank, last4, source, merchant, date, time;
+        public final String id, sender, bank, last4, source, merchant, date, time, kind;
         public final double amount;
         public final long ts;
 
         Draft(String id, String sender, String bank, String last4, String source, String merchant,
-              String date, String time, double amount, long ts) {
+              String date, String time, double amount, long ts, String kind) {
             this.id = id; this.sender = sender; this.bank = bank; this.last4 = last4;
             this.source = source; this.merchant = merchant; this.date = date; this.time = time;
-            this.amount = amount; this.ts = ts;
+            this.amount = amount; this.ts = ts; this.kind = kind;
         }
 
         public String toJson() {
@@ -32,6 +32,7 @@ public final class SmsParser {
              .append("\"last4\":").append(q(last4)).append(',')
              .append("\"source\":").append(q(source)).append(',')
              .append("\"merchant\":").append(q(merchant)).append(',')
+             .append("\"kind\":").append(q(kind)).append(',')
              .append("\"date\":").append(q(date)).append(',')
              .append("\"time\":").append(q(time)).append(',')
              .append("\"ts\":").append(ts).append(',')
@@ -83,10 +84,15 @@ public final class SmsParser {
             "cashback", "فوز", "prize", "اشترك", "subscribe", "حملة", "خصم خاص", "هدية",
             "تمنحك", "بخصم", "بـ %", "% off"
     };
-    private static final String[] REJECT_CREDIT = {
-            "راتب", "مرتب", "salary", "إيداع", "ايداع", "deposit", "دائن", "credit to", "استرداد",
-            "refund", "مرتجع", "reversal", "تم إلغاء", "الغاء العملية", "تم استلام", "استلمت",
-            "تم إضافة", "أضيف", "وارد", "incoming", "تم تحويل مبلغ إليك", "إليك"
+    /** Money back or a cancelled transaction: neither a purchase nor new income. */
+    private static final String[] REJECT_NOTE = {
+            "استرداد", "refund", "مرتجع", "reversal", "تم إلغاء", "تم الغاء", "الغاء العملية", "عكس العملية"
+    };
+    /** Money coming in. Checked before SPEND, so an incoming transfer is never a purchase. */
+    private static final String[] INCOME = {
+            "راتب", "مرتب", "salary", "إيداع", "ايداع", "deposit", "دائن", "credit to",
+            "تم استلام", "استلمت", "تم إضافة", "تم اضافة", "أضيف", "اضيف", "حوالة",
+            "وارد", "incoming", "إليك", "إلى حسابك", "الى حسابك", " لك ", "لكم"
     };
     private static final String[] SPEND = {
             "شراء", "تم الشراء", "خصم", "تم خصم", "دفع", "تم الدفع", "سحب", "تم السحب", "purchase",
@@ -142,11 +148,13 @@ public final class SmsParser {
         if (low.trim().isEmpty()) return null;
         if (containsAny(low, REJECT_OTP)) return null;
         if (containsAny(low, REJECT_PROMO)) return null;
-        if (containsAny(low, REJECT_CREDIT)) return null;
-        if (!containsAny(low, SPEND)) return null;
+        if (containsAny(low, REJECT_NOTE)) return null;
 
         double amount = extractAmount(n, low);
         if (!(amount > 0)) return null;
+
+        boolean income = containsAny(low, INCOME);
+        if (!income && !containsAny(low, SPEND)) return null;
 
         String last4 = "";
         for (Pattern p : LAST4S) {
@@ -165,13 +173,14 @@ public final class SmsParser {
         }
         if (bank == null) bank = cleanSender(sender);
 
-        String merchant = extractMerchant(n);
+        String merchant = income ? incomeLabel(n) : extractMerchant(n);
         Date when = new Date(ts > 0 ? ts : System.currentTimeMillis());
         String date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(when);
         String time = new SimpleDateFormat("HH:mm", Locale.US).format(when);
         String id = hash(sender + "|" + body + "|" + ts);
         return new Draft(id, cleanSender(sender), bank, last4, source,
-                merchant == null ? "" : merchant, date, time, amount, ts);
+                merchant == null ? "" : merchant, date, time, amount, ts,
+                income ? "income" : "expense");
     }
 
     private static String cleanSender(String sender) {
@@ -243,10 +252,30 @@ public final class SmsParser {
     private static final Pattern MERCHANT_AR = Pattern.compile(
             "(?:لدى|لدي|في|عند|إلى|الى|(?<![\\u0600-\\u06FF])ل)\\s+([\\u0600-\\u06FF0-9A-Za-z][\\u0600-\\u06FF0-9A-Za-z &'\\-_.]{1,40})");
 
+    private static final Pattern FROM_NAME = Pattern.compile(
+            "(?:من|from)\\s+([\\u0600-\\u06FFA-Za-z0-9][\\u0600-\\u06FFA-Za-z0-9 &'\\-_.]{1,40})");
+
+    /** Who the money came from, or "راتب" for a salary deposit. Empty when unknown. */
+    private static String incomeLabel(String n) {
+        String low = n.toLowerCase(Locale.ROOT);
+        if (low.contains("راتب") || low.contains("مرتب") || low.contains("salary")) return "راتب";
+        String m = firstMerchant(FROM_NAME, n);
+        if (m == null) return "";
+        String c = cleanName(m);
+        if (c != null) return c;
+        // a wallet transfer often names the sender by phone number only
+        String head = m.split("\\s+")[0].replaceAll("[^0-9+]", "");
+        return head.length() >= 8 ? head : "";
+    }
+
     private static String extractMerchant(String n) {
         String m = firstMerchant(MERCHANT_EN, n);
         if (m == null) m = firstMerchant(MERCHANT_AR, n);
         if (m == null) return null;
+        return cleanName(m);
+    }
+
+    private static String cleanName(String m) {
         m = m.replaceAll("(?i)\\s+(?:on|بتاريخ|card|ending|ببطاقة|شكرا|thanks|transaction)\\b.*$", "");
         m = m.replaceAll("(?i)\\s*(?:رصيد|الرصيد|المتاح|available|balance|remaining|تقدر|يمكنك|للتواصل|للاستفسار|تاريخ|الساعة|رقم العملية|رقم العمليه|\\bref\\b).*$", "");
         m = m.replaceAll("[\\s.,;:\\-]+$", "").trim();

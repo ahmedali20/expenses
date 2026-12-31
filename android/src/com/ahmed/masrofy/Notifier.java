@@ -47,14 +47,15 @@ final class Notifier {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(c, CHANNEL)
                 : new Notification.Builder(c);
+        boolean income = "income".equals(d.kind);
         b.setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentTitle("صرفت " + SmsParser.trim(d.amount) + " ج.م؟")
+                .setContentTitle((income ? "وصلك " : "صرفت ") + SmsParser.trim(d.amount) + " ج.م؟")
                 .setContentText(d.summary())
                 .setStyle(new Notification.BigTextStyle().bigText(d.summary()))
                 .setContentIntent(openPi)
                 .setAutoCancel(true)
                 .setDefaults(Notification.DEFAULT_ALL)
-                .addAction(new Notification.Action.Builder(null, "أيوه، سجّله", yesPi).build())
+                .addAction(new Notification.Action.Builder(null, income ? "أيوه، سجّله دخل" : "أيوه، سجّله", yesPi).build())
                 .addAction(new Notification.Action.Builder(null, "لأ", noPi).build());
         try {
             nm.notify(d.id.hashCode(), b.build());

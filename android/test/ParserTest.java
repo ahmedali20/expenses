@@ -31,6 +31,27 @@ public class ParserTest {
         }
     }
 
+
+    static void okIncome(String name, String sender, String body, double amount, String bank, String who) {
+        long ts = 1797613729000L;
+        SmsParser.Draft d = SmsParser.parse(sender, body, ts);
+        String why = "";
+        if (d == null) why = "expected an income draft, got none";
+        else {
+            if (!"income".equals(d.kind)) why += " kind=" + d.kind + " want income;";
+            if (Math.abs(d.amount - amount) > 0.001) why += " amount=" + d.amount + " want " + amount + ";";
+            if (bank != null && !bank.equals(d.bank)) why += " bank=" + d.bank + " want " + bank + ";";
+            if (who != null && !who.equals(d.merchant)) why += " who=[" + d.merchant + "] want [" + who + "];";
+        }
+        if (why.isEmpty()) {
+            pass++;
+            System.out.printf("PASS  %-28s %s%n", name, d.summary() + " [income]");
+        } else {
+            fail++;
+            System.out.printf("FAIL  %-28s %s%n      body: %s%n", name, why, body);
+        }
+    }
+
     public static void main(String[] a) {
         // --- real spending messages ---
         ok("CIB card purchase EN", "CIB",
@@ -84,9 +105,12 @@ public class ParserTest {
         ok("OTP AR", "CIB", "كود التحقق 5521 لشراء بمبلغ 300 جنيه. لا تشارك الكود.", 0, null, null, null, null);
         ok("promo offer", "Carrefour", "عرض خاص: خصم 50% على كل حاجة في كارفور لمدة 3 أيام", 0, null, null, null, null);
         ok("promo discount pct", "Vodafone", "خصم 30% على فاتورتك لو دفعت قبل يوم 20", 0, null, null, null, null);
-        ok("salary", "NBE", "تم إيداع راتب شهر ديسمبر بمبلغ 25,000 جنيه في حسابك", 0, null, null, null, null);
+        okIncome("salary", "NBE", "تم إيداع راتب شهر ديسمبر بمبلغ 25,000 جنيه في حسابك", 25000.00, "NBE", "راتب");
         ok("balance only", "CIB", "رصيدك الحالي 3,400 جنيه", 0, null, null, null, null);
-        ok("incoming transfer", "InstaPay", "InstaPay: تم تحويل مبلغ 700 جنيه إليك من سارة. رصيدك 4,500", 0, null, null, null, null);
+        okIncome("incoming transfer", "InstaPay", "InstaPay: تم تحويل مبلغ 700 جنيه إليك من سارة. رصيدك 4,500", 700.00, "إنستاباي", "سارة");
+        okIncome("incoming to account", "CIB", "CIB: تم تحويل مبلغ 1,500 جنيه إلى حسابك من شركة النور. رصيدك 9,000 جنيه", 1500.00, "CIB", "شركة النور");
+        okIncome("vodafone cash in", "VodafoneCash", "فودافون كاش: تم استلام 250 جنيه من 01012345678. رصيدك 400 جنيه", 250.00, "فودافون كاش", "01012345678");
+        okIncome("deposit added", "BanqueMisr", "بنك مصر: تم إضافة مبلغ 900 جنيه إلى حسابك. الرصيد المتاح 2,100 جنيه", 900.00, "بنك مصر", null);
         ok("refund", "Amazon", "تم استرداد مبلغ 120 جنيه من أمازون إلى بطاقتك", 0, null, null, null, null);
         ok("greeting", "Vodafone", "أهلاً بيك في فودافون", 0, null, null, null, null);
         ok("bill reminder", "Vodafone", "تذكير: فاتورتك يوم 20", 0, null, null, null, null);
